@@ -444,16 +444,17 @@ function get_dashboard_stats(?int $userId = null, bool $forceRefresh = false): a
         $stmtSongCount->execute();
         $totalSongs = (int)$stmtSongCount->fetchColumn();
 
-        $stmtDisc = $pdo->prepare("
+    $legacyId = get_legacy_user_id($pdo);
+    $stmtDisc = $pdo->prepare("
             SELECT 
                 SUM(CASE WHEN sd.`status` = 'shortlisted' THEN 1 ELSE 0 END) AS shortlisted_count,
                 SUM(CASE WHEN sd.`status` = 'passed' THEN 1 ELSE 0 END) AS passed_count
             FROM `song_discovery` sd
             JOIN `songs` s ON sd.`song_id` = s.`song_id` AND s.`is_consolidated` = 0 AND {$delSqlS}
-            WHERE (sd.`user_id` = :uid OR (sd.`user_id` IS NULL AND :uid_g = 995))
+            WHERE (sd.`user_id` = :uid OR (sd.`user_id` IS NULL AND :uid_g = :legacy_id))
               AND {$userSqlS}
         ");
-        $stmtDisc->execute([':uid' => $userId, ':uid_g' => $userId]);
+        $stmtDisc->execute([':uid' => $userId, ':uid_g' => $userId, ':legacy_id' => $legacyId]);
         $discovery = $stmtDisc->fetch(PDO::FETCH_ASSOC);
         $shortlisted = (int)($discovery['shortlisted_count'] ?? 0);
         $passed = (int)($discovery['passed_count'] ?? 0);
@@ -464,19 +465,19 @@ function get_dashboard_stats(?int $userId = null, bool $forceRefresh = false): a
             SELECT COUNT(*) 
             FROM `afm_entries` e
             JOIN `songs` s ON e.`song_id` = s.`song_id` AND s.`is_consolidated` = 0 AND {$delSqlS}
-            WHERE (e.`user_id` = :uid OR (e.`user_id` IS NULL AND :uid_g = 995))
+            WHERE (e.`user_id` = :uid OR (e.`user_id` IS NULL AND :uid_g = :legacy_id))
               AND {$userSqlS}
               AND e.`status` != 'excluded'
         ");
-        $stmtAud->execute([':uid' => $userId, ':uid_g' => $userId]);
+        $stmtAud->execute([':uid' => $userId, ':uid_g' => $userId, ':legacy_id' => $legacyId]);
         $auditionsTotal = (int)$stmtAud->fetchColumn();
 
-        $stmtComp = $pdo->prepare("SELECT COUNT(*) FROM `ratings` WHERE `round_id` = 1 AND (user_id = :uid OR (user_id IS NULL AND :uid_g = 995)) AND `total` IS NOT NULL");
-        $stmtComp->execute([':uid' => $userId, ':uid_g' => $userId]);
+        $stmtComp = $pdo->prepare("SELECT COUNT(*) FROM `ratings` WHERE `round_id` = 1 AND (user_id = :uid OR (user_id IS NULL AND :uid_g = :legacy_id)) AND `total` IS NOT NULL");
+        $stmtComp->execute([':uid' => $userId, ':uid_g' => $userId, ':legacy_id' => $legacyId]);
         $auditionsCompleted = (int)$stmtComp->fetchColumn();
 
-        $stmtIncomp = $pdo->prepare("SELECT COUNT(*) FROM `ratings` WHERE `round_id` = 1 AND (user_id = :uid OR (user_id IS NULL AND :uid_g = 995)) AND `total` IS NULL");
-        $stmtIncomp->execute([':uid' => $userId, ':uid_g' => $userId]);
+        $stmtIncomp = $pdo->prepare("SELECT COUNT(*) FROM `ratings` WHERE `round_id` = 1 AND (user_id = :uid OR (user_id IS NULL AND :uid_g = :legacy_id)) AND `total` IS NULL");
+        $stmtIncomp->execute([':uid' => $userId, ':uid_g' => $userId, ':legacy_id' => $legacyId]);
         $auditionsIncomplete = (int)$stmtIncomp->fetchColumn();
 
         $rounds = get_tournament_rounds($userId);
@@ -496,13 +497,13 @@ function get_dashboard_stats(?int $userId = null, bool $forceRefresh = false): a
             JOIN `songs` s ON sd.`song_id` = s.`song_id` AND s.`is_consolidated` = 0 AND {$delSqlS}
             LEFT JOIN `song_media` sm ON s.`song_id` = sm.`song_id` AND sm.`service` = 'youtube'
             LEFT JOIN `song_artwork` sa ON s.`song_id` = sa.`song_id`
-            WHERE (sd.`user_id` = :uid OR (sd.`user_id` IS NULL AND :uid_g = 995))
+            WHERE (sd.`user_id` = :uid OR (sd.`user_id` IS NULL AND :uid_g = :legacy_id))
               AND {$userSqlS}
               AND sd.`status` = 'shortlisted'
             ORDER BY sd.`reviewed_at` DESC
             LIMIT 6
         ");
-        $stmtRecent->execute([':uid' => $userId, ':uid_g' => $userId]);
+        $stmtRecent->execute([':uid' => $userId, ':uid_g' => $userId, ':legacy_id' => $legacyId]);
         $recentShortlisted = $stmtRecent->fetchAll(PDO::FETCH_ASSOC);
 
         $stats = [
@@ -687,14 +688,15 @@ function search_songs(string $query = '', string $statusFilter = 'all', int $pag
 
     $whereSql = 'WHERE ' . implode(' AND ', $whereClauses);
 
-    $discJoinCond = ($userId === 995)
-        ? " AND (sd.`user_id` = 995 OR sd.`user_id` IS NULL)"
+    $legacyId = get_legacy_user_id($pdo);
+    $discJoinCond = ($userId === $legacyId)
+        ? " AND (sd.`user_id` = {$legacyId} OR sd.`user_id` IS NULL)"
         : " AND sd.`user_id` = {$uidVal}";
-    $entryJoinCond = ($userId === 995)
-        ? " AND (e.`user_id` = 995 OR e.`user_id` IS NULL)"
+    $entryJoinCond = ($userId === $legacyId)
+        ? " AND (e.`user_id` = {$legacyId} OR e.`user_id` IS NULL)"
         : " AND e.`user_id` = {$uidVal}";
-    $ratingJoinCond = ($userId === 995)
-        ? " AND (r1.`user_id` = 995 OR r1.`user_id` IS NULL)"
+    $ratingJoinCond = ($userId === $legacyId)
+        ? " AND (r1.`user_id` = {$legacyId} OR r1.`user_id` IS NULL)"
         : " AND r1.`user_id` = {$uidVal}";
 
     // Count total matches
@@ -988,6 +990,7 @@ function update_song_discovery_status(int $songId, string $status, ?int $userId 
         $pdo->commit();
         clear_dashboard_stats_cache();
 
+        $legacyId = get_legacy_user_id($pdo);
         // Get updated counts
         $stmtCounts = $pdo->prepare("
             SELECT 
@@ -995,10 +998,10 @@ function update_song_discovery_status(int $songId, string $status, ?int $userId 
                 SUM(CASE WHEN sd.`status` = 'passed' THEN 1 ELSE 0 END) AS passed
             FROM `song_discovery` sd
             JOIN `songs` s ON sd.`song_id` = s.`song_id` AND s.`is_consolidated` = 0 AND {$delSqlS}
-            WHERE (sd.`user_id` = :uid OR (sd.`user_id` IS NULL AND :uid_g = 995))
+            WHERE (sd.`user_id` = :uid OR (sd.`user_id` IS NULL AND :uid_g = :legacy_id))
               AND {$userSqlS}
         ");
-        $stmtCounts->execute([':uid' => $userId, ':uid_g' => $userId]);
+        $stmtCounts->execute([':uid' => $userId, ':uid_g' => $userId, ':legacy_id' => $legacyId]);
         $counts = $stmtCounts->fetch(PDO::FETCH_ASSOC);
 
         $totStmt = $pdo->prepare("SELECT COUNT(*) FROM `songs` WHERE `is_consolidated` = 0 AND {$delSql} AND {$userSql}");
@@ -2848,9 +2851,10 @@ function get_shortlisted_songs(int $page = 1, int $perPage = 50, string $query =
         ];
     }
 
+    $legacyId = get_legacy_user_id($pdo);
     $delSqlS = song_deleted_sql('s', $pdo);
     $userSqlS = song_user_scope_sql($userId, 's', $pdo);
-    $userSqlSd = ($userId === 995) ? "(sd.`user_id` = 995 OR sd.`user_id` IS NULL)" : "sd.`user_id` = " . (int)$userId;
+    $userSqlSd = ($userId === $legacyId) ? "(sd.`user_id` = {$legacyId} OR sd.`user_id` IS NULL)" : "sd.`user_id` = " . (int)$userId;
     $whereClauses = [
         "sd.`status` = 'shortlisted'",
         $userSqlSd,
@@ -2858,6 +2862,7 @@ function get_shortlisted_songs(int $page = 1, int $perPage = 50, string $query =
         $delSqlS,
         "s.`is_consolidated` = 0"
     ];
+    $params = [];
     $trimmed = trim($query);
     if ($trimmed !== '') {
         $whereClauses[] = "(s.`title` LIKE :q1 OR s.`artist` LIKE :q2)";
@@ -2875,15 +2880,14 @@ function get_shortlisted_songs(int $page = 1, int $perPage = 50, string $query =
 
     $whereSql = 'WHERE ' . implode(' AND ', $whereClauses);
 
-    $entryJoinSql = ($userId === 995)
-        ? "LEFT JOIN `afm_entries` e ON s.`song_id` = e.`song_id` AND (e.`user_id` = 995 OR e.`user_id` IS NULL)"
+    $entryJoinSql = ($userId === $legacyId)
+        ? "LEFT JOIN `afm_entries` e ON s.`song_id` = e.`song_id` AND (e.`user_id` = {$legacyId} OR e.`user_id` IS NULL)"
         : "LEFT JOIN `afm_entries` e ON s.`song_id` = e.`song_id` AND e.`user_id` = :uid_entry";
-    $ratingJoinSql = ($userId === 995)
-        ? "LEFT JOIN `ratings` r1 ON e.`entry_id` = r1.`entry_id` AND r1.`round_id` = 1 AND (r1.`user_id` = 995 OR r1.`user_id` IS NULL)"
+    $ratingJoinSql = ($userId === $legacyId)
+        ? "LEFT JOIN `ratings` r1 ON e.`entry_id` = r1.`entry_id` AND r1.`round_id` = 1 AND (r1.`user_id` = {$legacyId} OR r1.`user_id` IS NULL)"
         : "LEFT JOIN `ratings` r1 ON e.`entry_id` = r1.`entry_id` AND r1.`round_id` = 1 AND r1.`user_id` = :uid_rating";
 
-    $params = [];
-    if ($userId !== 995) {
+    if ($userId !== $legacyId) {
         $params[':uid_entry'] = $userId;
         $params[':uid_rating'] = $userId;
     }
@@ -2982,19 +2986,22 @@ function save_scorecard_rating(
     if (!$entry) {
         return ['success' => false, 'error' => 'Entry not found.'];
     }
+    $legacyId = get_legacy_user_id($pdo);
     if ($userId !== null) {
-        $entryOwner = $entry['entry_user_id'] !== null ? (int)$entry['entry_user_id'] : 995;
-        $songOwner = $entry['song_user_id'] !== null ? (int)$entry['song_user_id'] : 995;
+        $entryOwner = $entry['entry_user_id'] !== null ? (int)$entry['entry_user_id'] : $legacyId;
         if ($entryOwner !== (int)$userId) {
             return ['success' => false, 'error' => 'Unauthorized: Cannot score another user\'s entry.'];
         }
-        if ($songOwner !== (int)$userId) {
-            return ['success' => false, 'error' => 'Unauthorized: Cannot score another user\'s song.'];
+        if ($entry['song_user_id'] !== null) {
+            $songOwner = (int)$entry['song_user_id'];
+            if ($songOwner !== (int)$userId) {
+                return ['success' => false, 'error' => 'Unauthorized: Cannot score another user\'s song.'];
+            }
         }
     }
 
     // Verify round exists and check status/eligibility
-    $effectiveUid = $userId ?? (is_authenticated() ? get_current_user_id() : 995);
+    $effectiveUid = $userId ?? (is_authenticated() ? get_current_user_id() : $legacyId);
     $roundStmt = $pdo->prepare("
         SELECT r.`round_id`, r.`round_name`, r.`sequence_no`, CASE WHEN urp.`status` IS NOT NULL THEN urp.`status` ELSE r.`status` END AS `status`
         FROM `rounds` r
@@ -3022,13 +3029,14 @@ function save_scorecard_rating(
         FROM `round_results` 
         WHERE `entry_id` = :eid 
           AND `round_id` = :rid 
-          AND (`user_id` = :uid OR (`user_id` IS NULL AND :uid_g = 995))
+          AND (`user_id` = :uid OR (`user_id` IS NULL AND :uid_g = :legacy_id))
     ");
     $historyCheck->execute([
-        ':eid'   => $entryId, 
-        ':rid'   => $roundId, 
-        ':uid'   => $effectiveUid, 
-        ':uid_g' => $effectiveUid
+        ':eid'       => $entryId, 
+        ':rid'       => $roundId, 
+        ':uid'       => $effectiveUid, 
+        ':uid_g'     => $effectiveUid,
+        ':legacy_id' => $legacyId
     ]);
     if ((int)$historyCheck->fetchColumn() > 0) {
         return [
@@ -3045,12 +3053,13 @@ function save_scorecard_rating(
             FROM `song_discovery`
             WHERE `song_id` = :sid
               AND `status` = 'shortlisted'
-              AND (`user_id` = :uid OR (`user_id` IS NULL AND :uid_g = 995))
+              AND (`user_id` = :uid OR (`user_id` IS NULL AND :uid_g = :legacy_id))
         ");
         $sdCheckStmt->execute([
-            ':sid'   => $entry['song_id'],
-            ':uid'   => $effectiveUid,
-            ':uid_g' => $effectiveUid,
+            ':sid'       => $entry['song_id'],
+            ':uid'       => $effectiveUid,
+            ':uid_g'     => $effectiveUid,
+            ':legacy_id' => $legacyId
         ]);
         if ((int)$sdCheckStmt->fetchColumn() === 0) {
             return [
@@ -3071,13 +3080,14 @@ function save_scorecard_rating(
             WHERE `round_id` = :prev_rid 
               AND `entry_id` = :eid 
               AND `result` IN ('qualified', 'winner')
-              AND (`user_id` = :uid OR (`user_id` IS NULL AND :uid_g = 995))
+              AND (`user_id` = :uid OR (`user_id` IS NULL AND :uid_g = :legacy_id))
         ");
         $qualCheckStmt->execute([
-            ':prev_rid' => $prevRoundId,
-            ':eid'      => $entryId,
-            ':uid'      => $effectiveUid,
-            ':uid_g'    => $effectiveUid,
+            ':prev_rid'  => $prevRoundId,
+            ':eid'       => $entryId,
+            ':uid'       => $effectiveUid,
+            ':uid_g'     => $effectiveUid,
+            ':legacy_id' => $legacyId
         ]);
         if ((int)$qualCheckStmt->fetchColumn() === 0) {
             return [
@@ -3113,7 +3123,13 @@ function save_scorecard_rating(
         return ['success' => false, 'error' => $e->getMessage()];
     }
 
+    $startedTxn = false;
     try {
+        if (!$pdo->inTransaction()) {
+            $pdo->beginTransaction();
+            $startedTxn = true;
+        }
+
         // Upsert rating - do NOT set total, let MySQL generated column compute it
         $stmt = $pdo->prepare("
             INSERT INTO `ratings` (
@@ -3142,12 +3158,12 @@ function save_scorecard_rating(
                 `vocals`        = VALUES(`vocals`),
                 `emotion`       = VALUES(`emotion`),
                 `replayability` = VALUES(`replayability`),
-                `user_id`       = COALESCE(`ratings`.`user_id`, VALUES(`user_id`))
+                `user_id`       = COALESCE(VALUES(`user_id`), `ratings`.`user_id`)
         ");
 
         $stmt->bindValue(':entry_id', $entryId, PDO::PARAM_INT);
         $stmt->bindValue(':round_id', $roundId, PDO::PARAM_INT);
-        $stmt->bindValue(':user_id', $userId, $userId !== null ? PDO::PARAM_INT : PDO::PARAM_NULL);
+        $stmt->bindValue(':user_id', $effectiveUid, PDO::PARAM_INT);
         $stmt->bindValue(':melody', $cMelody, $cMelody !== null ? PDO::PARAM_INT : PDO::PARAM_NULL);
         $stmt->bindValue(':lyrics', $cLyrics, $cLyrics !== null ? PDO::PARAM_INT : PDO::PARAM_NULL);
         $stmt->bindValue(':vocals', $cVocals, $cVocals !== null ? PDO::PARAM_INT : PDO::PARAM_NULL);
@@ -3155,27 +3171,41 @@ function save_scorecard_rating(
         $stmt->bindValue(':replayability', $cReplayability, $cReplayability !== null ? PDO::PARAM_INT : PDO::PARAM_NULL);
         $stmt->execute();
 
-        // Fetch saved rating to get the exact generated total
+        // Fetch saved rating to verify persistence and get the exact generated total
         $getStmt = $pdo->prepare("
             SELECT `rating_id`, `entry_id`, `round_id`, `user_id`, `melody`, `lyrics`, `vocals`, `emotion`, `replayability`, `total`
             FROM `ratings`
-            WHERE `entry_id` = :entry_id AND `round_id` = :round_id
+            WHERE `entry_id` = :entry_id AND `round_id` = :round_id AND `user_id` = :user_id
         ");
-        $getStmt->execute([':entry_id' => $entryId, ':round_id' => $roundId]);
+        $getStmt->execute([':entry_id' => $entryId, ':round_id' => $roundId, ':user_id' => $effectiveUid]);
         $saved = $getStmt->fetch();
 
+        if (!$saved) {
+            throw new RuntimeException('Rating row could not be verified after save.');
+        }
+
+        if ($startedTxn) {
+            $pdo->commit();
+        }
+        clear_dashboard_stats_cache();
+
         $isComplete = ($saved['total'] !== null);
+        $counts = get_audition_round_counts($roundId, $effectiveUid);
 
         return [
             'success'     => true,
             'rating'      => $saved,
             'total'       => $saved['total'],
             'is_complete' => $isComplete,
+            'counts'      => $counts,
             'message'     => $isComplete 
                 ? "Scorecard saved completely! Total: {$saved['total']}/50." 
                 : "Incomplete scorecard saved. You can resume scoring anytime."
         ];
     } catch (Exception $e) {
+        if ($startedTxn && $pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
         error_log("AFM2 save_scorecard_rating error: " . $e->getMessage());
         return ['success' => false, 'error' => 'Failed to save rating.'];
     }
@@ -3215,10 +3245,13 @@ function reset_scorecard_rating(int $entryId, int $roundId, ?int $userId = null)
         return ['success' => false, 'error' => 'Entry not found.'];
     }
 
-    $entryOwner = $entry['entry_user_id'] !== null ? (int)$entry['entry_user_id'] : 995;
-    $songOwner  = $entry['song_user_id'] !== null ? (int)$entry['song_user_id'] : 995;
-    if ($entryOwner !== (int)$userId && $songOwner !== (int)$userId) {
+    $legacyId = get_legacy_user_id($pdo);
+    $entryOwner = $entry['entry_user_id'] !== null ? (int)$entry['entry_user_id'] : $legacyId;
+    if ($entryOwner !== (int)$userId) {
         return ['success' => false, 'error' => 'Unauthorized: Cannot reset score for another user\'s entry.'];
+    }
+    if ($entry['song_user_id'] !== null && (int)$entry['song_user_id'] !== (int)$userId) {
+        return ['success' => false, 'error' => 'Unauthorized: Cannot reset score for another user\'s song.'];
     }
 
     // SAFEGUARD 1: Stage Immutability Check
@@ -3244,9 +3277,9 @@ function reset_scorecard_rating(int $entryId, int $roundId, ?int $userId = null)
         FROM `round_results` 
         WHERE `entry_id` = :eid 
           AND `round_id` = :rid 
-          AND (`user_id` = :uid OR (`user_id` IS NULL AND :uid_g = 995))
+          AND (`user_id` = :uid OR (`user_id` IS NULL AND :uid_g = :legacy_id))
     ");
-    $historyCheck->execute([':eid' => $entryId, ':rid' => $roundId, ':uid' => $userId, ':uid_g' => $userId]);
+    $historyCheck->execute([':eid' => $entryId, ':rid' => $roundId, ':uid' => $userId, ':uid_g' => $userId, ':legacy_id' => $legacyId]);
     $isFinalized = ((int)$historyCheck->fetchColumn() > 0);
 
     if ($isFinalized) {
@@ -3257,23 +3290,30 @@ function reset_scorecard_rating(int $entryId, int $roundId, ?int $userId = null)
         ];
     }
 
+    $startedTxn = false;
     try {
-        $pdo->beginTransaction();
+        if (!$pdo->inTransaction()) {
+            $pdo->beginTransaction();
+            $startedTxn = true;
+        }
 
         $delRating = $pdo->prepare("
             DELETE FROM `ratings` 
             WHERE `entry_id` = :eid 
               AND `round_id` = :rid 
-              AND (`user_id` = :uid OR (`user_id` IS NULL AND :uid_g = 995))
+              AND (`user_id` = :uid OR (`user_id` IS NULL AND :uid_g = :legacy_id))
         ");
         $delRating->execute([
-            ':eid'   => $entryId, 
-            ':rid'   => $roundId, 
-            ':uid'   => $userId, 
-            ':uid_g' => $userId
+            ':eid'       => $entryId, 
+            ':rid'       => $roundId, 
+            ':uid'       => $userId, 
+            ':uid_g'     => $userId,
+            ':legacy_id' => $legacyId
         ]);
 
-        $pdo->commit();
+        if ($startedTxn) {
+            $pdo->commit();
+        }
         clear_dashboard_stats_cache();
 
         return [
@@ -3284,10 +3324,11 @@ function reset_scorecard_rating(int $entryId, int $roundId, ?int $userId = null)
             'title'       => $entry['title'],
             'is_complete' => false,
             'total'       => null,
+            'counts'      => get_audition_round_counts($roundId, $userId),
             'message'     => "Scorecard for \"{$entry['title']}\" has been reset to an unscored state."
         ];
     } catch (Exception $e) {
-        if ($pdo->inTransaction()) {
+        if ($startedTxn && $pdo->inTransaction()) {
             $pdo->rollBack();
         }
         error_log("AFM2 reset_scorecard_rating error: " . $e->getMessage());
@@ -3319,11 +3360,12 @@ function get_round_rankings(int $roundId, ?int $userId = null): array {
     // 6. Lyrics (0-10)
     // 7. Entry ID ASC (stable tie-breaker)
     if ($userId !== null) {
+        $legacyId = get_legacy_user_id($pdo);
         $scopeR = song_user_scope_sql($userId, 'r', $pdo);
         $scopeE = song_user_scope_sql($userId, 'e', $pdo);
         $scopeS = song_user_scope_sql($userId, 's', $pdo);
-        $scopeRr = ($userId === 995) 
-            ? "AND (rr.`user_id` = 995 OR rr.`user_id` IS NULL)" 
+        $scopeRr = ($userId === $legacyId) 
+            ? "AND (rr.`user_id` = {$legacyId} OR rr.`user_id` IS NULL)" 
             : "AND rr.`user_id` = " . (int)$userId;
 
         $stmt = $pdo->prepare("
@@ -3488,18 +3530,19 @@ function get_stage_qualification_candidates(int $fromRoundId, ?int $userId = nul
         $nextRound = get_round_by_id((int)$nextRound['round_id'], $userId) ?? $nextRound;
     }
 
+    $legacyId = get_legacy_user_id($pdo);
     $delSqlS = song_deleted_sql('s', $pdo);
     $userScopeE = ($userId !== null) ? song_user_scope_sql($userId, 'e', $pdo) : '1=1';
     $userScopeS = ($userId !== null) ? song_user_scope_sql($userId, 's', $pdo) : '1=1';
 
     $sdUserJoin = ($userId !== null)
-        ? (($userId === 995) ? "AND (sd.`user_id` = 995 OR sd.`user_id` IS NULL)" : "AND sd.`user_id` = :uid_sd")
+        ? (($userId === $legacyId) ? "AND (sd.`user_id` = {$legacyId} OR sd.`user_id` IS NULL)" : "AND sd.`user_id` = :uid_sd")
         : "";
     $rUserJoin = ($userId !== null)
-        ? (($userId === 995) ? "AND (r.`user_id` = 995 OR r.`user_id` IS NULL)" : "AND r.`user_id` = :uid_r")
+        ? (($userId === $legacyId) ? "AND (r.`user_id` = {$legacyId} OR r.`user_id` IS NULL)" : "AND r.`user_id` = :uid_r")
         : "";
     $rrUserJoin = ($userId !== null)
-        ? (($userId === 995) ? "AND (rr.`user_id` = 995 OR rr.`user_id` IS NULL)" : "AND rr.`user_id` = :uid_rr")
+        ? (($userId === $legacyId) ? "AND (rr.`user_id` = {$legacyId} OR rr.`user_id` IS NULL)" : "AND rr.`user_id` = :uid_rr")
         : "";
 
     if ($seq === 1) {
@@ -3507,7 +3550,7 @@ function get_stage_qualification_candidates(int $fromRoundId, ?int $userId = nul
             ':round_id_r'  => $fromRoundId,
             ':round_id_rr' => $fromRoundId,
         ];
-        if ($userId !== null && $userId !== 995) {
+        if ($userId !== null && $userId !== $legacyId) {
             $params[':uid_sd'] = $userId;
             $params[':uid_r']  = $userId;
             $params[':uid_rr'] = $userId;
@@ -3555,7 +3598,7 @@ function get_stage_qualification_candidates(int $fromRoundId, ?int $userId = nul
         $prevRoundId = (int)$prevRoundStmt->fetchColumn();
 
         $prevRrUserJoin = ($userId !== null)
-            ? (($userId === 995) ? "AND (prev_rr.`user_id` = 995 OR prev_rr.`user_id` IS NULL)" : "AND prev_rr.`user_id` = :uid_prev_rr")
+            ? (($userId === $legacyId) ? "AND (prev_rr.`user_id` = {$legacyId} OR prev_rr.`user_id` IS NULL)" : "AND prev_rr.`user_id` = :uid_prev_rr")
             : "";
 
         $params = [
@@ -3563,7 +3606,7 @@ function get_stage_qualification_candidates(int $fromRoundId, ?int $userId = nul
             ':round_id_r'    => $fromRoundId,
             ':round_id_rr'   => $fromRoundId,
         ];
-        if ($userId !== null && $userId !== 995) {
+        if ($userId !== null && $userId !== $legacyId) {
             $params[':uid_prev_rr'] = $userId;
             $params[':uid_r']       = $userId;
             $params[':uid_rr']      = $userId;
@@ -4079,12 +4122,13 @@ function admin_correct_tournament_stage(
             $lockStmt->execute([':rid' => $roundId]);
         }
 
+        $legacyId = get_legacy_user_id($pdo);
         // Count current active decisions
         $userScopeRr = ($targetUserId !== null)
-            ? (($targetUserId === 995) ? "AND (rr.`user_id` = 995 OR rr.`user_id` IS NULL)" : "AND rr.`user_id` = :uid_rr")
+            ? (($targetUserId === $legacyId) ? "AND (rr.`user_id` = {$legacyId} OR rr.`user_id` IS NULL)" : "AND rr.`user_id` = :uid_rr")
             : "";
         $countParams = [':rid' => $roundId];
-        if ($targetUserId !== null && $targetUserId !== 995) {
+        if ($targetUserId !== null && $targetUserId !== $legacyId) {
             $countParams[':uid_rr'] = $targetUserId;
         }
         $countStmt = $pdo->prepare("SELECT COUNT(*) FROM `round_results` rr WHERE rr.`round_id` = :rid {$userScopeRr}");
@@ -4141,7 +4185,7 @@ function admin_correct_tournament_stage(
         ];
         if ($targetUserId !== null) {
             $archiveParams[':uid_target'] = $targetUserId;
-            if ($targetUserId !== 995) {
+            if ($targetUserId !== $legacyId) {
                 $archiveParams[':uid_rr'] = $targetUserId;
             }
         }
@@ -4193,10 +4237,10 @@ function admin_correct_tournament_stage(
 
         // Delete active decisions for this round
         $delRrUser = ($targetUserId !== null)
-            ? (($targetUserId === 995) ? "AND (`user_id` = 995 OR `user_id` IS NULL)" : "AND `user_id` = :uid")
+            ? (($targetUserId === $legacyId) ? "AND (`user_id` = {$legacyId} OR `user_id` IS NULL)" : "AND `user_id` = :uid")
             : "";
         $delRrParams = [':rid' => $roundId];
-        if ($targetUserId !== null && $targetUserId !== 995) {
+        if ($targetUserId !== null && $targetUserId !== $legacyId) {
             $delRrParams[':uid'] = $targetUserId;
         }
         $pdo->prepare("DELETE FROM `round_results` WHERE `round_id` = :rid {$delRrUser}")->execute($delRrParams);
@@ -4206,7 +4250,7 @@ function admin_correct_tournament_stage(
             DELETE rr FROM `round_results` rr
             JOIN `rounds` r ON rr.`round_id` = r.`round_id`
             WHERE r.`sequence_no` > :seq {$userScopeRr}
-        ")->execute([':seq' => $seq] + ($targetUserId !== null && $targetUserId !== 995 ? [':uid_rr' => $targetUserId] : []));
+        ")->execute([':seq' => $seq] + ($targetUserId !== null && $targetUserId !== $legacyId ? [':uid_rr' => $targetUserId] : []));
 
         // 6. Reset target stage to 'in_progress', subsequent stages to 'upcoming'
         if ($targetUserId !== null) {
@@ -4300,12 +4344,13 @@ function get_stage_reopen_info(int $roundId, ?int $userId = null): array {
     $subStmt->execute([':seq' => $seq]);
     $affectedRounds = $subStmt->fetchAll(PDO::FETCH_ASSOC);
 
+    $legacyId = get_legacy_user_id($pdo);
     // Current qualifications count
     $userScopeRr = ($userId !== null)
-        ? (($userId === 995) ? "AND (`user_id` = 995 OR `user_id` IS NULL)" : "AND `user_id` = :uid")
+        ? (($userId === $legacyId) ? "AND (`user_id` = {$legacyId} OR `user_id` IS NULL)" : "AND `user_id` = :uid")
         : "";
     $countParams = [':rid' => $roundId];
-    if ($userId !== null && $userId !== 995) {
+    if ($userId !== null && $userId !== $legacyId) {
         $countParams[':uid'] = $userId;
     }
     $resCountStmt = $pdo->prepare("
@@ -4337,11 +4382,12 @@ function get_historical_results(?int $userId = null): array {
     $params = [];
     $ratingJoinCondition = "";
     if ($userId !== null) {
-        if ($userId === 995) {
-            $whereSql = "WHERE (rr.`user_id` = 995 OR rr.`user_id` IS NULL) AND (e.`user_id` = 995 OR e.`user_id` IS NULL) AND (s.`user_id` = 995 OR s.`user_id` IS NULL OR s.`song_id` IS NULL)";
-            $ratingJoinCondition = "AND (rt.`user_id` = 995 OR rt.`user_id` IS NULL)";
+        $legacyId = get_legacy_user_id($pdo);
+        if ($userId === $legacyId) {
+            $whereSql = "WHERE (rr.`user_id` = {$legacyId} OR rr.`user_id` IS NULL) AND (e.`user_id` = {$legacyId} OR e.`user_id` IS NULL) AND (s.`user_id` = {$legacyId} OR s.`user_id` IS NULL OR s.`song_id` IS NULL)";
+            $ratingJoinCondition = "AND (rt.`user_id` = {$legacyId} OR rt.`user_id` IS NULL)";
         } else {
-            $whereSql = "WHERE rr.`user_id` = :uid AND e.`user_id` = :uid_e AND (s.`user_id` = :uid_s OR s.`song_id` IS NULL)";
+            $whereSql = "WHERE rr.`user_id` = :uid AND e.`user_id` = :uid_e AND (s.`user_id` = :uid_s OR s.`user_id` IS NULL OR s.`song_id` IS NULL)";
             $params[':uid'] = $userId;
             $params[':uid_e'] = $userId;
             $params[':uid_s'] = $userId;
@@ -4419,11 +4465,12 @@ function get_tournament_champion(?int $userId = null): ?array {
     $params = [];
     $ratingJoinCondition = "";
     if ($userId !== null) {
-        if ($userId === 995) {
-            $whereSql = "WHERE (rr.`user_id` = 995 OR rr.`user_id` IS NULL) AND (e.`user_id` = 995 OR e.`user_id` IS NULL) AND (s.`user_id` = 995 OR s.`user_id` IS NULL OR s.`song_id` IS NULL)";
-            $ratingJoinCondition = "AND (rt.`user_id` = 995 OR rt.`user_id` IS NULL)";
+        $legacyId = get_legacy_user_id($pdo);
+        if ($userId === $legacyId) {
+            $whereSql = "WHERE (rr.`user_id` = {$legacyId} OR rr.`user_id` IS NULL) AND (e.`user_id` = {$legacyId} OR e.`user_id` IS NULL) AND (s.`user_id` = {$legacyId} OR s.`user_id` IS NULL OR s.`song_id` IS NULL)";
+            $ratingJoinCondition = "AND (rt.`user_id` = {$legacyId} OR rt.`user_id` IS NULL)";
         } else {
-            $whereSql = "WHERE rr.`user_id` = :uid AND e.`user_id` = :uid_e AND (s.`user_id` = :uid_s OR s.`song_id` IS NULL)";
+            $whereSql = "WHERE rr.`user_id` = :uid AND e.`user_id` = :uid_e AND (s.`user_id` = :uid_s OR s.`user_id` IS NULL OR s.`song_id` IS NULL)";
             $params[':uid'] = $userId;
             $params[':uid_e'] = $userId;
             $params[':uid_s'] = $userId;
@@ -4523,6 +4570,7 @@ function get_tournament_rounds(?int $userId = null): array {
     $pdo = get_db_connection();
 
     if ($userId !== null) {
+        $legacyId = get_legacy_user_id($pdo);
         $stmt = $pdo->prepare("
             SELECT 
                 r.`round_id`, 
@@ -4530,20 +4578,20 @@ function get_tournament_rounds(?int $userId = null): array {
                 r.`sequence_no`, 
                 CASE 
                     WHEN urp.`status` IS NOT NULL THEN urp.`status`
-                    WHEN :uid_g1 = 995 THEN r.`status`
+                    WHEN :uid_g1 = :leg1 THEN r.`status`
                     WHEN r.`sequence_no` = 1 THEN 'in_progress'
                     ELSE 'upcoming'
                 END AS `status`, 
                 r.`target_count`,
                 CASE 
                     WHEN urp.`status` IS NOT NULL THEN urp.`completed_at`
-                    WHEN :uid_g2 = 995 THEN r.`completed_at`
+                    WHEN :uid_g2 = :leg2 THEN r.`completed_at`
                     ELSE NULL
                 END AS `completed_at`,
-                (SELECT COUNT(*) FROM `ratings` rt WHERE rt.`round_id` = r.`round_id` AND rt.`total` IS NOT NULL AND (rt.`user_id` = :uid1 OR (rt.`user_id` IS NULL AND :uid_g3 = 995))) AS completed_scores_count,
-                (SELECT COUNT(*) FROM `ratings` rt WHERE rt.`round_id` = r.`round_id` AND rt.`total` IS NULL AND (rt.`user_id` = :uid2 OR (rt.`user_id` IS NULL AND :uid_g4 = 995))) AS incomplete_scores_count,
-                (SELECT COUNT(*) FROM `round_results` rr WHERE rr.`round_id` = r.`round_id` AND rr.`result` IN ('qualified', 'winner') AND (rr.`user_id` = :uid3 OR (rr.`user_id` IS NULL AND :uid_g5 = 995))) AS qualified_count,
-                (SELECT COUNT(*) FROM `round_results` rr WHERE rr.`round_id` = r.`round_id` AND rr.`result` = 'eliminated' AND (rr.`user_id` = :uid4 OR (rr.`user_id` IS NULL AND :uid_g6 = 995))) AS eliminated_count
+                (SELECT COUNT(*) FROM `ratings` rt WHERE rt.`round_id` = r.`round_id` AND rt.`total` IS NOT NULL AND (rt.`user_id` = :uid1 OR (rt.`user_id` IS NULL AND :uid_g3 = :leg3))) AS completed_scores_count,
+                (SELECT COUNT(*) FROM `ratings` rt WHERE rt.`round_id` = r.`round_id` AND rt.`total` IS NULL AND (rt.`user_id` = :uid2 OR (rt.`user_id` IS NULL AND :uid_g4 = :leg4))) AS incomplete_scores_count,
+                (SELECT COUNT(*) FROM `round_results` rr WHERE rr.`round_id` = r.`round_id` AND rr.`result` IN ('qualified', 'winner') AND (rr.`user_id` = :uid3 OR (rr.`user_id` IS NULL AND :uid_g5 = :leg5))) AS qualified_count,
+                (SELECT COUNT(*) FROM `round_results` rr WHERE rr.`round_id` = r.`round_id` AND rr.`result` = 'eliminated' AND (rr.`user_id` = :uid4 OR (rr.`user_id` IS NULL AND :uid_g6 = :leg6))) AS eliminated_count
             FROM `rounds` r
             LEFT JOIN `user_round_progress` urp ON r.`round_id` = urp.`round_id` AND urp.`user_id` = :uid0
             ORDER BY r.`sequence_no` ASC
@@ -4551,15 +4599,21 @@ function get_tournament_rounds(?int $userId = null): array {
         $stmt->execute([
             ':uid0'   => $userId,
             ':uid_g1' => $userId,
+            ':leg1'   => $legacyId,
             ':uid_g2' => $userId,
+            ':leg2'   => $legacyId,
             ':uid1'   => $userId,
             ':uid_g3' => $userId,
+            ':leg3'   => $legacyId,
             ':uid2'   => $userId,
             ':uid_g4' => $userId,
+            ':leg4'   => $legacyId,
             ':uid3'   => $userId,
             ':uid_g5' => $userId,
+            ':leg5'   => $legacyId,
             ':uid4'   => $userId,
-            ':uid_g6' => $userId
+            ':uid_g6' => $userId,
+            ':leg6'   => $legacyId
         ]);
         return $stmt->fetchAll();
     }
@@ -4628,7 +4682,8 @@ function get_active_round(?int $userId = null): array {
             return $activeUserRound;
         }
 
-        if ($userId === 995) {
+        $legacyId = get_legacy_user_id($pdo);
+        if ($userId === $legacyId) {
             $active = $pdo->query("
                 SELECT * FROM `rounds` 
                 WHERE `status` = 'in_progress' 
@@ -4673,6 +4728,14 @@ function get_active_round(?int $userId = null): array {
 /**
  * Get entries eligible for scoring in a tournament round with filters & pagination
  */
+/**
+ * Get scored/incomplete/unscored counts for an audition round scoped to user.
+ */
+function get_audition_round_counts(int $roundId = 1, ?int $userId = null): array {
+    $res = get_audition_entries($roundId, 'all', '', 1, 10, $userId);
+    return $res['counts'] ?? ['total' => 0, 'unscored' => 0, 'incomplete' => 0, 'completed' => 0];
+}
+
 function get_audition_entries(
     int $roundId = 1, 
     string $filter = 'all', 
@@ -4720,16 +4783,17 @@ function get_audition_entries(
         $baseWhere[] = $userScopeS;
     }
 
+    $legacyId = get_legacy_user_id($pdo);
     $currRrUserJoin = ($userId !== null) 
-        ? (($userId === 995) ? "AND (curr_rr.`user_id` = 995 OR curr_rr.`user_id` IS NULL)" : "AND curr_rr.`user_id` = :uid_curr_rr")
+        ? (($userId === $legacyId) ? "AND (curr_rr.`user_id` = {$legacyId} OR curr_rr.`user_id` IS NULL)" : "AND curr_rr.`user_id` = :uid_curr_rr")
         : "";
 
     if ($seq === 1) {
         $sdUserJoin = ($userId !== null) 
-            ? (($userId === 995) ? "AND (sd.`user_id` = 995 OR sd.`user_id` IS NULL)" : "AND sd.`user_id` = :uid_sd")
+            ? (($userId === $legacyId) ? "AND (sd.`user_id` = {$legacyId} OR sd.`user_id` IS NULL)" : "AND sd.`user_id` = :uid_sd")
             : "";
         $rUserJoin = ($userId !== null) 
-            ? (($userId === 995) ? "AND (r.`user_id` = 995 OR r.`user_id` IS NULL)" : "AND r.`user_id` = :uid_r")
+            ? (($userId === $legacyId) ? "AND (r.`user_id` = {$legacyId} OR r.`user_id` IS NULL)" : "AND r.`user_id` = :uid_r")
             : "";
         $fromJoinSql = "
             FROM `afm_entries` e
@@ -4741,7 +4805,7 @@ function get_audition_entries(
             LEFT JOIN `song_lyrics_ref` slr ON s.`song_id` = slr.`song_id`
             LEFT JOIN `song_artwork` sa ON s.`song_id` = sa.`song_id`
         ";
-        if ($userId !== null && $userId !== 995) {
+        if ($userId !== null && $userId !== $legacyId) {
             $baseParams[':uid_sd'] = $userId;
             $baseParams[':uid_r'] = $userId;
             $baseParams[':uid_curr_rr'] = $userId;
@@ -4753,10 +4817,10 @@ function get_audition_entries(
         $prevRoundId = (int)$prevRoundStmt->fetchColumn();
 
         $prevRrUserJoin = ($userId !== null) 
-            ? (($userId === 995) ? "AND (prev_rr.`user_id` = 995 OR prev_rr.`user_id` IS NULL)" : "AND prev_rr.`user_id` = :uid_prev_rr")
+            ? (($userId === $legacyId) ? "AND (prev_rr.`user_id` = {$legacyId} OR prev_rr.`user_id` IS NULL)" : "AND prev_rr.`user_id` = :uid_prev_rr")
             : "";
         $rUserJoin = ($userId !== null) 
-            ? (($userId === 995) ? "AND (r.`user_id` = 995 OR r.`user_id` IS NULL)" : "AND r.`user_id` = :uid_r")
+            ? (($userId === $legacyId) ? "AND (r.`user_id` = {$legacyId} OR r.`user_id` IS NULL)" : "AND r.`user_id` = :uid_r")
             : "";
         $fromJoinSql = "
             FROM `afm_entries` e
@@ -4773,7 +4837,7 @@ function get_audition_entries(
             LEFT JOIN `song_artwork` sa ON s.`song_id` = sa.`song_id`
         ";
         $baseParams[':prev_round_id'] = $prevRoundId;
-        if ($userId !== null && $userId !== 995) {
+        if ($userId !== null && $userId !== $legacyId) {
             $baseParams[':uid_prev_rr'] = $userId;
             $baseParams[':uid_r'] = $userId;
             $baseParams[':uid_curr_rr'] = $userId;

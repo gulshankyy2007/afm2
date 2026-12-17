@@ -667,6 +667,30 @@ function applyConfirmedMediaToPanel(panel, m) {
     }
 }
 
+function updateAuditionRoundStatsUI(counts) {
+    if (!counts) return;
+    const fmt = (n) => Number(n || 0).toLocaleString();
+    const elComp = document.getElementById('statRoundComplete');
+    const elIncomp = document.getElementById('statRoundIncomplete');
+    const elUnscored = document.getElementById('statRoundUnscored');
+    if (elComp && counts.completed !== undefined) elComp.textContent = fmt(counts.completed);
+    if (elIncomp && counts.incomplete !== undefined) elIncomp.textContent = fmt(counts.incomplete);
+    if (elUnscored && counts.unscored !== undefined) elUnscored.textContent = fmt(counts.unscored);
+
+    document.querySelectorAll('.filter-pills .filter-pill').forEach(pill => {
+        const href = pill.getAttribute('href') || '';
+        if (href.includes('filter=all') && counts.total !== undefined) {
+            pill.textContent = `All (${fmt(counts.total)})`;
+        } else if (href.includes('filter=incomplete') && counts.incomplete !== undefined) {
+            pill.textContent = `Incomplete (${fmt(counts.incomplete)})`;
+        } else if (href.includes('filter=unscored') && counts.unscored !== undefined) {
+            pill.textContent = `Unscored (${fmt(counts.unscored)})`;
+        } else if (href.includes('filter=completed') && counts.completed !== undefined) {
+            pill.textContent = `Completed (${fmt(counts.completed)})`;
+        }
+    });
+}
+
 async function saveScorecard(card) {
     if (!card || card.getAttribute('data-finalized') === '1' || card.classList.contains('is-finalized') || card.classList.contains('is-frozen')) {
         return;
@@ -701,11 +725,11 @@ async function saveScorecard(card) {
         entry_id: parseInt(entryId, 10),
         song_id: songId ? parseInt(songId, 10) : undefined,
         round_id: parseInt(roundId, 10),
-        melody: card.querySelector('[data-criterion="melody"]')?.value.trim() ?? '',
-        lyrics: card.querySelector('[data-criterion="lyrics"]')?.value.trim() ?? '',
-        vocals: card.querySelector('[data-criterion="vocals"]')?.value.trim() ?? '',
-        emotion: card.querySelector('[data-criterion="emotion"]')?.value.trim() ?? '',
-        replayability: card.querySelector('[data-criterion="replayability"]')?.value.trim() ?? '',
+        melody: card.querySelector('input.criterion-input[data-criterion="melody"]')?.value?.trim() ?? '',
+        lyrics: card.querySelector('input.criterion-input[data-criterion="lyrics"]')?.value?.trim() ?? '',
+        vocals: card.querySelector('input.criterion-input[data-criterion="vocals"]')?.value?.trim() ?? '',
+        emotion: card.querySelector('input.criterion-input[data-criterion="emotion"]')?.value?.trim() ?? '',
+        replayability: card.querySelector('input.criterion-input[data-criterion="replayability"]')?.value?.trim() ?? '',
         video_id_or_url: videoVal,
         user_url: videoVal,
         version_type: versionTypeVal,
@@ -725,12 +749,18 @@ async function saveScorecard(card) {
             body: JSON.stringify(payload)
         });
 
-        const data = await res.json();
+        let data = null;
+        try {
+            data = await res.json();
+        } catch (parseErr) {
+            data = null;
+        }
         if (saveBtn) saveBtn.disabled = false;
 
-        if (!data.success) {
+        if (!res.ok || !data || !data.success || !data.rating) {
             if (feedback) feedback.textContent = 'Save failed.';
-            showToast(data.error || 'Failed to save scorecard.', 'danger');
+            const errMsg = (data && data.error) ? data.error : `Failed to save scorecard (HTTP ${res.status}).`;
+            showToast(errMsg, 'danger');
             return;
         }
 
@@ -739,13 +769,60 @@ async function saveScorecard(card) {
             applyConfirmedMediaToPanel(panel, data.media);
         }
 
-        // Update card total from server database generated column
+        // Update card total, status labels, and meter from server-verified rating
+        const r = data.rating;
+        const partialSum = ['melody', 'lyrics', 'vocals', 'emotion', 'replayability']
+            .reduce((acc, k) => acc + (r[k] !== null && r[k] !== undefined && r[k] !== '' ? parseInt(r[k], 10) : 0), 0);
+        const hasAnyScore = ['melody', 'lyrics', 'vocals', 'emotion', 'replayability']
+            .some(k => r[k] !== null && r[k] !== undefined && r[k] !== '');
+
         const totalBadge = card.querySelector('.total-score-badge');
-        if (totalBadge && data.total !== null) {
-            totalBadge.textContent = `${data.total} / 50`;
-            totalBadge.classList.add('complete');
+        const totalLabel = card.querySelector('.total-score-label');
+        const meterFill  = card.querySelector('.total-score-fill');
+        const aggBox     = card.querySelector('.criterion-aggregate-box');
+        const aggVal     = card.querySelector('.aggregate-score-val');
+        const aggStatus  = card.querySelector('.aggregate-score-status');
+
+        if (data.is_complete && data.total !== null) {
+            if (totalBadge) {
+                totalBadge.textContent = `${data.total} / 50`;
+                totalBadge.classList.add('complete');
+            }
+            if (totalLabel) totalLabel.textContent = 'Complete';
+            if (meterFill) meterFill.style.width = `${Math.min(100, Math.round((data.total / 50) * 100))}%`;
+            if (aggBox) {
+                aggBox.classList.add('complete');
+                aggBox.classList.remove('incomplete');
+            }
+            if (aggVal) aggVal.textContent = `${data.total} / 50`;
+            if (aggStatus) {
+                aggStatus.className = 'aggregate-score-status text-xs text-success font-bold';
+                aggStatus.textContent = '✓ Complete';
+            }
             card.classList.add('complete');
             card.classList.remove('incomplete');
+        } else if (hasAnyScore) {
+            if (totalBadge) {
+                totalBadge.textContent = `${partialSum}* / 50`;
+                totalBadge.classList.remove('complete');
+            }
+            if (totalLabel) totalLabel.textContent = 'Incomplete';
+            if (meterFill) meterFill.style.width = `${Math.min(100, Math.round((partialSum / 50) * 100))}%`;
+            if (aggBox) {
+                aggBox.classList.add('incomplete');
+                aggBox.classList.remove('complete');
+            }
+            if (aggVal) aggVal.textContent = `${partialSum}* / 50`;
+            if (aggStatus) {
+                aggStatus.className = 'aggregate-score-status text-xs text-gold';
+                aggStatus.textContent = '⏳ Incomplete';
+            }
+            card.classList.add('incomplete');
+            card.classList.remove('complete');
+        }
+
+        if (data.counts) {
+            updateAuditionRoundStatsUI(data.counts);
         }
 
         if (feedback) {
@@ -806,12 +883,18 @@ async function resetScorecard(card) {
             })
         });
 
-        const data = await res.json();
+        let data = null;
+        try {
+            data = await res.json();
+        } catch (parseErr) {
+            data = null;
+        }
         if (resetBtn) resetBtn.disabled = false;
 
-        if (!data.success) {
+        if (!res.ok || !data || !data.success) {
             if (feedback) feedback.textContent = 'Reset failed.';
-            showToast(data.error || 'Failed to reset score.', 'danger');
+            const errMsg = (data && data.error) ? data.error : `Failed to reset score (HTTP ${res.status}).`;
+            showToast(errMsg, 'danger');
             return;
         }
 
@@ -821,10 +904,13 @@ async function resetScorecard(card) {
         inputs.forEach(inp => { inp.value = ''; });
         ranges.forEach(rng => { rng.value = 5; });
 
-        // Reset badge, label, and meter
+        // Reset badge, label, aggregate box, and meter
         const totalBadge = card.querySelector('.total-score-badge');
         const totalLabel = card.querySelector('.total-score-label');
         const meterFill  = card.querySelector('.total-score-fill');
+        const aggBox     = card.querySelector('.criterion-aggregate-box');
+        const aggVal     = card.querySelector('.aggregate-score-val');
+        const aggStatus  = card.querySelector('.aggregate-score-status');
 
         if (totalBadge) {
             totalBadge.textContent = '— / 50';
@@ -836,9 +922,23 @@ async function resetScorecard(card) {
         if (meterFill) {
             meterFill.style.width = '0%';
         }
+        if (aggBox) {
+            aggBox.classList.remove('complete', 'incomplete');
+        }
+        if (aggVal) {
+            aggVal.textContent = '— / 50';
+        }
+        if (aggStatus) {
+            aggStatus.className = 'aggregate-score-status text-xs text-muted';
+            aggStatus.textContent = '○ Unscored';
+        }
 
         card.classList.remove('complete');
         card.classList.remove('incomplete');
+
+        if (data.counts) {
+            updateAuditionRoundStatsUI(data.counts);
+        }
 
         if (feedback) {
             feedback.textContent = 'Fill all 5 fields for total score';
@@ -2127,7 +2227,7 @@ function attachYouTubePlayerToPanel(panel, songId, forceReinit = false, retryCou
 if (typeof window !== 'undefined' && !window._hasYouTubeMessageListener) {
     window._hasYouTubeMessageListener = true;
     window.addEventListener('message', (event) => {
-        if (!event.origin || (!event.origin.includes('youtube.com') && !event.origin.includes('youtube-nocookie.com'))) {
+        if (!event.origin || (event.origin !== 'https://www.youtube.com' && event.origin !== 'https://www.youtube-nocookie.com')) {
             return;
         }
         try {
@@ -2151,6 +2251,7 @@ if (typeof window !== 'undefined' && !window._hasYouTubeMessageListener) {
                                 setPlaybackStatus(songId, 'status-ended', 'Ended');
                             }
                             if (currentTime !== null && currentTime >= 0) {
+                                panel._lastKnownPlaybackTime = currentTime;
                                 updateActiveSyncedLyricLine(panel, currentTime);
                             }
                         }
@@ -2222,7 +2323,10 @@ function startSyncedLyricsTracker(panel, songId, player) {
         if (!player || typeof player.getCurrentTime !== 'function') return;
         try {
             const currentTime = player.getCurrentTime();
-            updateActiveSyncedLyricLine(panel, currentTime);
+            if (typeof currentTime === 'number' && !isNaN(currentTime)) {
+                panel._lastKnownPlaybackTime = currentTime;
+                updateActiveSyncedLyricLine(panel, currentTime);
+            }
         } catch (e) {}
     }, 250);
 
@@ -2288,6 +2392,22 @@ function updateActiveSyncedLyricLine(panel, currentTime, forceScroll = false) {
 
     if (activeIndex === -1) return;
 
+    const body = box.querySelector('.lyrics-body');
+    if (!body) return;
+
+    // Non-intrusive listener to detect when user manually scrolls the lyrics container.
+    // Listens to 'wheel' (mouse wheel) and 'touchmove' (touch drag). Omits 'pointerdown'
+    // so ordinary taps, clicks on lines, or seeking do not accidentally freeze auto-scroll.
+    if (!body._hasManualScrollListener) {
+        body._hasManualScrollListener = true;
+        body._lastUserScrollTime = 0;
+        const onUserManualScroll = () => {
+            body._lastUserScrollTime = Date.now();
+        };
+        body.addEventListener('wheel', onUserManualScroll, { passive: true });
+        body.addEventListener('touchmove', onUserManualScroll, { passive: true });
+    }
+
     const activeLine = lines[activeIndex];
     const isAlreadyActive = activeLine.classList.contains('active');
 
@@ -2296,24 +2416,8 @@ function updateActiveSyncedLyricLine(panel, currentTime, forceScroll = false) {
         activeLine.classList.add('active');
     }
 
-    // Only scroll when active line changes OR when explicitly forced (e.g. seeking, tab switch, resume)
-    if (!isAlreadyActive || forceScroll) {
-        const body = box.querySelector('.lyrics-body');
-        if (!body) return;
-
-        // Non-intrusive listener to detect when user manually scrolls the lyrics container.
-        // Listens to 'wheel' (mouse wheel) and 'touchmove' (touch drag). Omits 'pointerdown'
-        // so ordinary taps, clicks on lines, or seeking do not accidentally freeze auto-scroll.
-        if (!body._hasManualScrollListener) {
-            body._hasManualScrollListener = true;
-            body._lastUserScrollTime = 0;
-            const onUserManualScroll = () => {
-                body._lastUserScrollTime = Date.now();
-            };
-            body.addEventListener('wheel', onUserManualScroll, { passive: true });
-            body.addEventListener('touchmove', onUserManualScroll, { passive: true });
-        }
-
+    // Only scroll when active line changes, when resuming after manual-scroll pause, OR when explicitly forced
+    if (!isAlreadyActive || forceScroll || body._needsResyncAfterPause) {
         const autoScrollBtn = box.querySelector('.btn-autoscroll-toggle');
         const isAutoScroll = !autoScrollBtn || autoScrollBtn.classList.contains('active');
         if (!isAutoScroll) return;
@@ -2321,8 +2425,10 @@ function updateActiveSyncedLyricLine(panel, currentTime, forceScroll = false) {
         // Do not fight manual user scrolling: pause auto-scroll for 4s after user touch/wheel interaction
         const timeSinceUserScroll = Date.now() - (body._lastUserScrollTime || 0);
         if (!forceScroll && timeSinceUserScroll < 4000) {
+            body._needsResyncAfterPause = true;
             return;
         }
+        body._needsResyncAfterPause = false;
 
         // Calculate container-relative target scrollTop to center the active line in lyrics-body
         const containerHeight = body.clientHeight;
@@ -2945,10 +3051,13 @@ function initAuditionMediaAndLyrics() {
                         renderLyricsContent(body, data, view);
                         if (view === 'synced') {
                             const player = ytPlayerMap.get(songId);
-                            if (player && typeof player.getCurrentTime === 'function') {
+                            const currentTime = (player && typeof player.getCurrentTime === 'function')
+                                ? (() => { try { return player.getCurrentTime(); } catch (e) { return null; } })()
+                                : (typeof panel._lastKnownPlaybackTime === 'number' ? panel._lastKnownPlaybackTime : null);
+                            if (typeof currentTime === 'number' && !isNaN(currentTime)) {
                                 setTimeout(() => {
                                     try {
-                                        updateActiveSyncedLyricLine(panel, player.getCurrentTime(), true);
+                                        updateActiveSyncedLyricLine(panel, currentTime, true);
                                     } catch (e) {}
                                 }, 60);
                             }
@@ -3278,9 +3387,12 @@ function initAuditionMediaAndLyrics() {
                     body._lastUserScrollTime = 0; // reset manual scroll pause
                 }
                 const player = ytPlayerMap.get(songId);
-                if (player && typeof player.getCurrentTime === 'function') {
+                const currentTime = (player && typeof player.getCurrentTime === 'function')
+                    ? (() => { try { return player.getCurrentTime(); } catch (err) { return null; } })()
+                    : (typeof panel._lastKnownPlaybackTime === 'number' ? panel._lastKnownPlaybackTime : null);
+                if (typeof currentTime === 'number' && !isNaN(currentTime)) {
                     try {
-                        updateActiveSyncedLyricLine(panel, player.getCurrentTime(), true);
+                        updateActiveSyncedLyricLine(panel, currentTime, true);
                     } catch (err) {}
                 }
             }
@@ -4255,8 +4367,8 @@ function initSongManagement() {
             targetTitle.textContent = `Matches Existing Catalogue Track #${match.song_id}:`;
         }
         if (targetDesc) {
-            const artistPart = match.artist && match.artist !== 'Unknown Artist' ? ` by ${match.artist}` : '';
-            targetDesc.innerHTML = `<strong>"${match.title}"</strong>${artistPart}. Saving will update this record with your link and review status instead of creating a duplicate.`;
+            const artistPart = match.artist && match.artist !== 'Unknown Artist' ? ` by ${escapeHtml(match.artist)}` : '';
+            targetDesc.innerHTML = `<strong>"${escapeHtml(match.title || '')}"</strong>${artistPart}. Saving will update this record with your link and review status instead of creating a duplicate.`;
         }
         if (targetNotice) {
             targetNotice.style.display = 'flex';

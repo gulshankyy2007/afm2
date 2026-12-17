@@ -10912,6 +10912,134 @@ tr.row-selected {
     transform: translateY(-1px);
 }
 
+/* Quiet Minimal Theme — Recordings Page High-Contrast Light Surface Overrides */
+html[data-theme="quiet_minimal"] .recordings-table-wrap {
+    background: var(--bg-card, #ffffff);
+    border-color: var(--border-color, #d8d6d0);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.06);
+}
+
+html[data-theme="quiet_minimal"] .recordings-table th {
+    background: var(--bg-surface, #f3f2ee);
+    color: var(--text-secondary, #3f3f46);
+    border-bottom-color: var(--border-color, #d8d6d0);
+}
+
+html[data-theme="quiet_minimal"] .recordings-table td {
+    color: var(--text-primary, #18181b);
+    border-bottom-color: var(--border-subtle, #ebe9e5);
+}
+
+html[data-theme="quiet_minimal"] .recordings-table tr.rec-table-row:hover td {
+    background: var(--bg-card-hover, #f7f6f2);
+}
+
+html[data-theme="quiet_minimal"] .rec-catalogue-num {
+    color: var(--text-muted, #52525b);
+}
+
+html[data-theme="quiet_minimal"] .rec-artwork-box {
+    background: var(--bg-surface, #f3f2ee);
+    border-color: var(--border-color, #d8d6d0);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+}
+
+html[data-theme="quiet_minimal"] .spotify-track-title,
+html[data-theme="quiet_minimal"] .rec-track-title {
+    color: var(--text-primary, #18181b);
+}
+
+html[data-theme="quiet_minimal"] .recordings-table tr.rec-table-row:hover .spotify-track-title,
+html[data-theme="quiet_minimal"] .recordings-table tr.rec-table-row:hover .rec-track-title {
+    color: var(--primary-hover, #09090b);
+}
+
+html[data-theme="quiet_minimal"] .spotify-track-artist,
+html[data-theme="quiet_minimal"] .rec-track-artist {
+    color: var(--text-secondary, #3f3f46);
+}
+
+html[data-theme="quiet_minimal"] .rec-unmatched-card {
+    background: var(--bg-surface, #f3f2ee);
+    border-color: var(--border-color, #d8d6d0);
+    color: var(--text-secondary, #3f3f46);
+}
+
+html[data-theme="quiet_minimal"] .rec-candidate-box {
+    background: var(--bg-surface, #f3f2ee);
+    border-color: var(--border-color, #d8d6d0);
+}
+
+html[data-theme="quiet_minimal"] .recordings-table tr:hover .rec-candidate-box {
+    background: #ffffff;
+    border-color: #a1a1aa;
+}
+
+html[data-theme="quiet_minimal"] .rec-cand-title {
+    color: var(--text-primary, #18181b);
+}
+
+html[data-theme="quiet_minimal"] .rec-cand-channel,
+html[data-theme="quiet_minimal"] .cand-count-chip {
+    color: var(--text-secondary, #3f3f46);
+}
+
+html[data-theme="quiet_minimal"] .cand-badge-high {
+    background: rgba(16, 185, 129, 0.14);
+    color: #047857;
+    border-color: rgba(16, 185, 129, 0.35);
+}
+
+html[data-theme="quiet_minimal"] .cand-badge-medium {
+    background: rgba(217, 119, 6, 0.14);
+    color: #b45309;
+    border-color: rgba(217, 119, 6, 0.35);
+}
+
+html[data-theme="quiet_minimal"] .cand-badge-low {
+    background: rgba(220, 38, 38, 0.12);
+    color: #b91c1c;
+    border-color: rgba(220, 38, 38, 0.35);
+}
+
+html[data-theme="quiet_minimal"] .rec-yt-link {
+    background: rgba(220, 38, 38, 0.08);
+    border-color: rgba(220, 38, 38, 0.3);
+    color: #b91c1c;
+}
+
+html[data-theme="quiet_minimal"] .rec-yt-link:hover,
+html[data-theme="quiet_minimal"] .rec-yt-link:focus-visible {
+    background: #dc2626;
+    border-color: #b91c1c;
+    color: #ffffff;
+}
+
+html[data-theme="quiet_minimal"] .rec-actions-flex .btn-open-candidates {
+    background: var(--primary, #27272a);
+    color: var(--text-on-primary, #ffffff);
+    border-color: var(--primary, #27272a);
+}
+
+html[data-theme="quiet_minimal"] .rec-actions-flex .btn-open-candidates:hover {
+    background: var(--primary-hover, #09090b);
+    color: #ffffff;
+    border-color: var(--primary-hover, #09090b);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+}
+
+html[data-theme="quiet_minimal"] .rec-actions-flex .btn-open-manual {
+    background: var(--bg-surface, #f3f2ee);
+    color: var(--text-primary, #18181b);
+    border-color: var(--border-color, #d8d6d0);
+}
+
+html[data-theme="quiet_minimal"] .rec-actions-flex .btn-open-manual:hover {
+    background: #e4e4e7;
+    color: #09090b;
+    border-color: #a1a1aa;
+}
+
 .rec-actions-flex .btn-preview-video {
     background: rgba(59, 130, 246, 0.15);
     color: #60a5fa;

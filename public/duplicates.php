@@ -567,8 +567,8 @@ function renderComparisonModal(data) {
                         ${isMissingArt ? '⚠️ Missing Artist (NULL in Database)' : escapeHtml(s.artist)}
                     </div>
                     <div class="col-links-row">
-                        <a href="library.php?q=${encodeURIComponent(s.title)}" target="_blank" class="text-link">Inspect in Library &nearr;</a>
-                        ${e ? `<a href="auditions.php" target="_blank" class="text-link">View in Auditions &nearr;</a>` : ''}
+                        <a href="library.php?q=${encodeURIComponent(s.title)}" target="_blank" rel="noopener noreferrer" class="text-link">Inspect in Library &nearr;</a>
+                        ${e ? `<a href="auditions.php" target="_blank" rel="noopener noreferrer" class="text-link">View in Auditions &nearr;</a>` : ''}
                     </div>
                 </div>
 
@@ -580,7 +580,7 @@ function renderComparisonModal(data) {
                             <div class="media-title"><strong>${escapeHtml(m.title || 'YouTube Track')}</strong></div>
                             <div class="media-channel text-muted">${escapeHtml(m.channel_title || 'Official Channel')} &bull; Type: <em>${escapeHtml(m.version_type)}</em></div>
                             <div class="media-links">
-                                <a href="https://www.youtube.com/watch?v=${escapeHtml(m.video_id)}" target="_blank" class="btn btn-secondary btn-xs">▶ Watch on YouTube</a>
+                                <a href="https://www.youtube.com/watch?v=${escapeHtml(m.video_id)}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-xs">▶ Watch on YouTube</a>
                                 <span class="badge-tag ${m.embed_status === 'allowed' ? 'badge-dark' : 'badge-gold'}">${escapeHtml(m.embed_status)}</span>
                             </div>
                         </div>

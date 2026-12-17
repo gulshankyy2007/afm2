@@ -29,6 +29,7 @@ cp -r "${PROJECT_DIR}/config/"* "${STAGE_DIR}/config/"
 cp -r "${PROJECT_DIR}/includes/"* "${STAGE_DIR}/includes/"
 cp -r "${PROJECT_DIR}/migrations/"* "${STAGE_DIR}/migrations/"
 cp -r "${PROJECT_DIR}/public/"* "${STAGE_DIR}/public/"
+cp "${PROJECT_DIR}/public/.htaccess" "${STAGE_DIR}/public/.htaccess"
 
 # Remove excluded items
 rm -f "${STAGE_DIR}/config/"*.txt "${STAGE_DIR}/config/"*.env* 2>/dev/null || true

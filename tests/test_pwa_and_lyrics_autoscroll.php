@@ -122,8 +122,9 @@ assert_test("app.js pauses auto-scroll when user manually scrolls (4s window)", 
 assert_test("app.js centers active line within container using scrollTo", str_contains($appJs, 'body.scrollTo({ top: targetScrollTop'));
 assert_test("app.js enforces threshold check to prevent micro-jitter", str_contains($appJs, 'Math.abs(body.scrollTop - targetScrollTop) > 6'));
 assert_test("app.js centers line immediately on timestamp seek click", str_contains($appJs, 'body._lastUserScrollTime = 0'));
-assert_test("app.js resumes and centers line immediately on auto-scroll toggle ON", str_contains($appJs, 'updateActiveSyncedLyricLine(panel, player.getCurrentTime(), true)'));
-assert_test("app.js includes cross-origin YouTube postMessage listener fallback", str_contains($appJs, "event.origin.includes('youtube.com')") && str_contains($appJs, "infoDelivery"));
+assert_test("app.js resumes and centers line immediately on auto-scroll toggle ON", str_contains($appJs, 'updateActiveSyncedLyricLine(panel, currentTime, true)'));
+assert_test("app.js includes cross-origin YouTube postMessage listener fallback", str_contains($appJs, "https://www.youtube.com") && str_contains($appJs, "infoDelivery"));
+assert_test("app.js re-centers active line after 4s manual scroll pause expires", str_contains($appJs, "_needsResyncAfterPause"));
 
 $auditionsPhp = (string)file_get_contents($projectRoot . '/public/auditions.php');
 assert_test("auditions.php sets YouTube embed origin to get_base_url()", str_contains($auditionsPhp, '$appOrigin = get_base_url();'));
